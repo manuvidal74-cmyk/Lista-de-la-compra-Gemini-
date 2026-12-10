@@ -1,0 +1,116 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidStore(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.userId.size() <= 128 &&
+             data.name is string &&
+             data.name.size() >= 1 &&
+             data.name.size() <= 60 &&
+             data.category is string &&
+             data.category in ['SUPERMARKET', 'MARKET', 'BAKERY', 'BUTCHER', 'PHARMACY', 'OTHER'] &&
+             data.colorKey is string &&
+             data.colorKey in ['EMERALD', 'TERRACOTTA', 'AMBER', 'COBALT', 'BERRY', 'TEAL'] &&
+             data.note is string &&
+             data.note.size() <= 120 &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isValidShoppingItem(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.userId.size() <= 128 &&
+             isValidId(data.storeId) &&
+             data.name is string &&
+             data.name.size() >= 1 &&
+             data.name.size() <= 80 &&
+             data.quantity is string &&
+             data.quantity.size() <= 30 &&
+             data.aisle is string &&
+             data.aisle.size() <= 40 &&
+             data.note is string &&
+             data.note.size() <= 120 &&
+             data.checked is bool &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    match /users/{userId}/stores/{storeId} {
+      allow get: if isOwner(userId) && isValidId(storeId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(storeId) &&
+                       incoming().keys().hasAll(['userId', 'name', 'category', 'colorKey', 'note', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'name', 'category', 'colorKey', 'note', 'createdAt', 'updatedAt']) &&
+                       isValidStore(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(storeId) &&
+                       isValidStore(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['name', 'category', 'colorKey', 'note', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(storeId);
+    }
+
+    match /users/{userId}/items/{itemId} {
+      allow get: if isOwner(userId) && isValidId(itemId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(itemId) &&
+                       incoming().keys().hasAll(['userId', 'storeId', 'name', 'quantity', 'aisle', 'note', 'checked', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'storeId', 'name', 'quantity', 'aisle', 'note', 'checked', 'createdAt', 'updatedAt']) &&
+                       isValidShoppingItem(incoming(), userId) &&
+                       exists(/databases/$(database)/documents/users/$(userId)/stores/$(incoming().storeId));
+
+      allow update: if isOwner(userId) &&
+                       isValidId(itemId) &&
+                       isValidShoppingItem(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().storeId == existing().storeId &&
+                       incoming().createdAt == existing().createdAt && (
+                         // Action: Toggle checked while shopping
+                         incoming().diff(existing()).affectedKeys().hasOnly(['checked', 'updatedAt']) ||
+                         // Action: Edit item details
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'quantity', 'aisle', 'note', 'checked', 'updatedAt'])
+                       );
+
+      allow delete: if isOwner(userId) && isValidId(itemId);
+    }
+  }
+}

@@ -1,0 +1,100 @@
+{
+  "entities": {
+    "Store": {
+      "title": "Store",
+      "description": "A store or establishment where the user creates shopping lists, synchronized across all devices signed in with the same Google account.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase UID of the Google account owner."
+        },
+        "name": {
+          "type": "string",
+          "description": "Display name of the store (1 to 60 characters)."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["SUPERMARKET", "MARKET", "BAKERY", "BUTCHER", "PHARMACY", "OTHER"],
+          "description": "Category icon type for the establishment."
+        },
+        "colorKey": {
+          "type": "string",
+          "enum": ["EMERALD", "TERRACOTTA", "AMBER", "COBALT", "BERRY", "TEAL"],
+          "description": "Accent palette key for visual identification."
+        },
+        "note": {
+          "type": "string",
+          "description": "Optional note about the establishment (up to 120 characters)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of store creation (clients must submit FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update (clients must submit FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["userId", "name", "category", "colorKey", "note", "createdAt", "updatedAt"]
+    },
+    "ShoppingItem": {
+      "title": "ShoppingItem",
+      "description": "A product inside a store's shopping list, synced in real time across devices.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase UID of the Google account owner."
+        },
+        "storeId": {
+          "type": "string",
+          "description": "Document ID of the parent Store in /users/{userId}/stores."
+        },
+        "name": {
+          "type": "string",
+          "description": "Product name (1 to 80 characters)."
+        },
+        "quantity": {
+          "type": "string",
+          "description": "Optional quantity or unit string (up to 30 characters)."
+        },
+        "aisle": {
+          "type": "string",
+          "description": "Optional section or aisle label (up to 40 characters)."
+        },
+        "note": {
+          "type": "string",
+          "description": "Optional product note or brand preference (up to 120 characters)."
+        },
+        "checked": {
+          "type": "boolean",
+          "description": "Whether the product has been picked up / marked as bought."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of item creation (clients must submit FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last item update (clients must submit FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["userId", "storeId", "name", "quantity", "aisle", "note", "checked", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/stores/{storeId}": {
+      "schema": { "$ref": "#/entities/Store" },
+      "description": "User-scoped collection of shopping establishments."
+    },
+    "/users/{userId}/items/{itemId}": {
+      "schema": { "$ref": "#/entities/ShoppingItem" },
+      "description": "User-scoped collection of shopping list products linked to a store via storeId."
+    }
+  }
+}

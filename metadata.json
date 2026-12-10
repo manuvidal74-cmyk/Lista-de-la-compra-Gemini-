@@ -1,0 +1,6 @@
+{
+  "name": "CompraLista",
+  "description": "Aplicación colaborativa de establecimientos y listas de la compra sincronizadas en tiempo real con tu cuenta de Google.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
