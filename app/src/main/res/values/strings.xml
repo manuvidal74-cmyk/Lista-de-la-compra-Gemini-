@@ -20,12 +20,13 @@
     <string name="store_delete_confirm_body">Se eliminará el establecimiento y todos sus productos en todos los dispositivos vinculados a esta cuenta.</string>
     <string name="items_quick_add_hint">Añadir producto (ej. Leche entera)</string>
     <string name="items_add_details">Añadir con detalles</string>
+    <string name="items_add_fab">Añadir</string>
     <string name="items_pending_section">Por comprar</string>
     <string name="items_checked_section">En el carrito</string>
     <string name="items_clear_checked">Limpiar comprados</string>
     <string name="items_uncheck_all">Reutilizar lista</string>
     <string name="items_empty_title">Lista vacía</string>
-    <string name="items_empty_subtitle">Añade productos arriba desde este teléfono o desde cualquier otro dispositivo con tu cuenta.</string>
+    <string name="items_empty_subtitle">Pulsa + Añadir o escribe arriba para añadir productos y sincronizarlos entre tus dispositivos.</string>
     <string name="account_dialog_title">Cuenta sincronizada</string>
     <string name="account_sync_info">Cualquier teléfono con esta cuenta de Google verá y podrá editar estas listas al instante.</string>
     <string name="account_sign_out">Cerrar sesión</string>

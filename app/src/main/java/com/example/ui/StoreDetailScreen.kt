@@ -27,10 +27,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
@@ -51,6 +53,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -83,6 +86,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -138,6 +142,24 @@ fun StoreDetailScreen(
             SnackbarHost(
                 hostState = snackbarHostState,
                 modifier = Modifier.navigationBarsPadding(),
+            )
+        },
+        floatingActionButton = {
+            ExtendedFloatingActionButton(
+                onClick = { showAddDetailsDialog = true },
+                icon = {
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = stringResource(R.string.cd_add_item),
+                    )
+                },
+                text = { Text(stringResource(R.string.items_add_fab)) },
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                shape = RoundedCornerShape(20.dp),
+                modifier = Modifier
+                    .navigationBarsPadding()
+                    .testTag("add_item_fab"),
             )
         },
     ) { innerPadding ->
@@ -359,7 +381,8 @@ fun StoreDetailScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(28.dp),
+                            .verticalScroll(rememberScrollState())
+                            .padding(start = 28.dp, end = 28.dp, top = 24.dp, bottom = 96.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Column(
@@ -383,26 +406,14 @@ fun StoreDetailScreen(
                             Text(
                                 text = stringResource(R.string.items_empty_title),
                                 style = MaterialTheme.typography.titleLarge,
+                                textAlign = TextAlign.Center,
                             )
                             Text(
                                 text = stringResource(R.string.items_empty_subtitle),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
                             )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Button(
-                                onClick = { showAddDetailsDialog = true },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = accentColor,
-                                    contentColor = Color.White,
-                                ),
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier.testTag("empty_add_item_button"),
-                            ) {
-                                Icon(imageVector = Icons.Rounded.Add, contentDescription = null)
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(stringResource(R.string.items_add_details))
-                            }
                         }
                     }
                 } else {
@@ -411,7 +422,7 @@ fun StoreDetailScreen(
                             start = 16.dp,
                             end = 16.dp,
                             top = 4.dp,
-                            bottom = 32.dp,
+                            bottom = 104.dp,
                         ),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.fillMaxSize(),
@@ -530,6 +541,10 @@ fun StoreDetailScreen(
             onDismiss = { showAddDetailsDialog = false },
             onSave = { name, quantity, aisle, note ->
                 showAddDetailsDialog = false
+                quickName = ""
+                onAddItem(name, quantity, aisle, note)
+            },
+            onSaveAndAddAnother = { name, quantity, aisle, note ->
                 quickName = ""
                 onAddItem(name, quantity, aisle, note)
             },
