@@ -544,10 +544,6 @@ fun StoreDetailScreen(
                 quickName = ""
                 onAddItem(name, quantity, aisle, note)
             },
-            onSaveAndAddAnother = { name, quantity, aisle, note ->
-                quickName = ""
-                onAddItem(name, quantity, aisle, note)
-            },
         )
     }
 

@@ -24,7 +24,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -255,17 +254,15 @@ fun ItemEditorDialog(
     initialItem: ShoppingItem? = null,
     onDismiss: () -> Unit,
     onSave: (name: String, quantity: String, aisle: String, note: String) -> Unit,
-    onSaveAndAddAnother: ((name: String, quantity: String, aisle: String, note: String) -> Unit)? = null,
     onDelete: (() -> Unit)? = null,
 ) {
     val isEditingExisting = initialItem != null && initialItem.id.isNotBlank()
     var name by remember(initialItem) { mutableStateOf(initialItem?.name.orEmpty()) }
     var quantity by remember(initialItem) { mutableStateOf(initialItem?.quantity.orEmpty()) }
     var aisle by remember(initialItem) { mutableStateOf(initialItem?.aisle.orEmpty()) }
-    var note by remember(initialItem) { mutableStateOf(initialItem?.note.orEmpty()) }
+    val preservedNote = initialItem?.note.orEmpty()
     var showError by remember { mutableStateOf(false) }
     var aisleMenuExpanded by remember { mutableStateOf(false) }
-    var lastAddedName by remember { mutableStateOf<String?>(null) }
 
     val nameFocusRequester = remember { FocusRequester() }
 
@@ -290,31 +287,6 @@ fun ItemEditorDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                lastAddedName?.let { added ->
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Check,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Text(
-                                text = "Añadido: $added",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            )
-                        }
-                    }
-                }
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -353,7 +325,7 @@ fun ItemEditorDialog(
                             onDone = {
                                 val trimmed = name.trim()
                                 if (trimmed.isEmpty()) showError = true
-                                else onSave(trimmed, quantity.trim(), aisle.trim(), note.trim())
+                                else onSave(trimmed, quantity.trim(), aisle.trim(), preservedNote)
                             }
                         ),
                         modifier = Modifier
@@ -426,59 +398,6 @@ fun ItemEditorDialog(
                     }
                 }
 
-                OutlinedTextField(
-                    value = note,
-                    onValueChange = { if (it.length <= 120) note = it },
-                    label = { Text("Nota (opcional)") },
-                    placeholder = { Text("Marca, sin gluten…") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(
-                        capitalization = KeyboardCapitalization.Sentences,
-                        imeAction = ImeAction.Done,
-                    ),
-                    keyboardActions = KeyboardActions(
-                        onDone = {
-                            val trimmed = name.trim()
-                            if (trimmed.isEmpty()) showError = true
-                            else onSave(trimmed, quantity.trim(), aisle.trim(), note.trim())
-                        }
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("item_note_input"),
-                )
-
-                if (!isEditingExisting && onSaveAndAddAnother != null) {
-                    OutlinedButton(
-                        onClick = {
-                            val trimmed = name.trim()
-                            if (trimmed.isEmpty()) {
-                                showError = true
-                            } else {
-                                onSaveAndAddAnother(trimmed, quantity.trim(), aisle.trim(), note.trim())
-                                lastAddedName = trimmed
-                                name = ""
-                                quantity = ""
-                                aisle = ""
-                                note = ""
-                                showError = false
-                                nameFocusRequester.requestFocus()
-                            }
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("save_and_add_another_button"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Add,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Guardar y añadir otro")
-                    }
-                }
-
                 if (isEditingExisting && onDelete != null) {
                     OutlinedButton(
                         onClick = onDelete,
@@ -507,7 +426,7 @@ fun ItemEditorDialog(
                     if (trimmed.isEmpty()) {
                         showError = true
                     } else {
-                        onSave(trimmed, quantity.trim(), aisle.trim(), note.trim())
+                        onSave(trimmed, quantity.trim(), aisle.trim(), preservedNote)
                     }
                 },
                 modifier = Modifier.testTag("save_item_button"),
