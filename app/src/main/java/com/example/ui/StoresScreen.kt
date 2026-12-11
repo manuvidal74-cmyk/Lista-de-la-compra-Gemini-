@@ -1,6 +1,5 @@
 package com.example.ui
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -31,12 +30,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.ShoppingBasket
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -51,8 +48,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -93,7 +88,6 @@ fun StoresScreen(
     onDeleteStore: (String) -> Unit,
     onOpenAccountDialog: () -> Unit,
 ) {
-    var searchQuery by remember { mutableStateOf("") }
     var showCreateDialog by remember { mutableStateOf(false) }
     var editingStore by remember { mutableStateOf<Store?>(null) }
     var deletingStore by remember { mutableStateOf<Store?>(null) }
@@ -185,19 +179,6 @@ fun StoresScreen(
                                 onAddStore = { showCreateDialog = true },
                             )
                         } else {
-                            val normalizedQuery = searchQuery.trim().lowercase()
-                            val filteredStores = remember(dashboard.stores, normalizedQuery) {
-                                if (normalizedQuery.isEmpty()) {
-                                    dashboard.stores
-                                } else {
-                                    dashboard.stores.filter { summary ->
-                                        summary.store.name.lowercase().contains(normalizedQuery) ||
-                                            summary.store.note.lowercase().contains(normalizedQuery) ||
-                                            summary.items.any { it.name.lowercase().contains(normalizedQuery) }
-                                    }
-                                }
-                            }
-
                             LazyVerticalGrid(
                                 columns = GridCells.Adaptive(minSize = 310.dp),
                                 contentPadding = PaddingValues(
@@ -211,76 +192,23 @@ fun StoresScreen(
                                 modifier = Modifier.fillMaxSize(),
                             ) {
                                 item(span = { GridItemSpan(maxLineSpan) }) {
-                                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                        SummaryStrip(
-                                            storeCount = dashboard.stores.size,
-                                            pendingCount = dashboard.totalPendingItems,
-                                            checkedCount = dashboard.totalCheckedItems,
-                                        )
-
-                                        OutlinedTextField(
-                                            value = searchQuery,
-                                            onValueChange = { searchQuery = it },
-                                            placeholder = { Text(stringResource(R.string.stores_search_placeholder)) },
-                                            leadingIcon = {
-                                                Icon(
-                                                    imageVector = Icons.Rounded.Search,
-                                                    contentDescription = null,
-                                                )
-                                            },
-                                            trailingIcon = {
-                                                if (searchQuery.isNotEmpty()) {
-                                                    IconButton(onClick = { searchQuery = "" }) {
-                                                        Icon(
-                                                            imageVector = Icons.Rounded.Clear,
-                                                            contentDescription = stringResource(R.string.cd_clear_search),
-                                                        )
-                                                    }
-                                                }
-                                            },
-                                            singleLine = true,
-                                            shape = RoundedCornerShape(16.dp),
-                                            colors = OutlinedTextFieldDefaults.colors(
-                                                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                                                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                                            ),
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .testTag("stores_search_input"),
-                                        )
-                                    }
+                                    SummaryStrip(
+                                        storeCount = dashboard.stores.size,
+                                        pendingCount = dashboard.totalPendingItems,
+                                        checkedCount = dashboard.totalCheckedItems,
+                                    )
                                 }
 
-                                if (filteredStores.isEmpty()) {
-                                    item(span = { GridItemSpan(maxLineSpan) }) {
-                                        Surface(
-                                            shape = RoundedCornerShape(20.dp),
-                                            color = MaterialTheme.colorScheme.surfaceVariant,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(top = 12.dp),
-                                        ) {
-                                            Text(
-                                                text = "No se encontraron establecimientos ni productos para \"$searchQuery\".",
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.padding(20.dp),
-                                            )
-                                        }
-                                    }
-                                } else {
-                                    items(
-                                        items = filteredStores,
-                                        key = { it.store.id },
-                                    ) { summary ->
-                                        StoreCard(
-                                            summary = summary,
-                                            searchHighlight = normalizedQuery,
-                                            onClick = { onOpenStore(summary.store.id) },
-                                            onEdit = { editingStore = summary.store },
-                                            onDelete = { deletingStore = summary.store },
-                                        )
-                                    }
+                                items(
+                                    items = dashboard.stores,
+                                    key = { it.store.id },
+                                ) { summary ->
+                                    StoreCard(
+                                        summary = summary,
+                                        onClick = { onOpenStore(summary.store.id) },
+                                        onEdit = { editingStore = summary.store },
+                                        onDelete = { deletingStore = summary.store },
+                                    )
                                 }
                             }
                         }
@@ -461,7 +389,6 @@ private fun SummaryMetric(
 @Composable
 private fun StoreCard(
     summary: StoreWithSummary,
-    searchHighlight: String,
     onClick: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
@@ -470,15 +397,6 @@ private fun StoreCard(
     val accentColor = store.resolvedColor.color
     val category = store.resolvedCategory
     var menuExpanded by remember { mutableStateOf(false) }
-
-    val previewItems = remember(summary.items, searchHighlight) {
-        val pending = summary.items.filter { !it.checked }
-        if (searchHighlight.isNotEmpty()) {
-            summary.items.filter { it.name.lowercase().contains(searchHighlight) }.take(3)
-        } else {
-            pending.take(3)
-        }
-    }
 
     Card(
         shape = RoundedCornerShape(22.dp),
@@ -638,36 +556,6 @@ private fun StoreCard(
                 )
             }
 
-            AnimatedVisibility(visible = previewItems.isNotEmpty()) {
-                Column(
-                    modifier = Modifier.padding(top = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    previewItems.forEach { item ->
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(6.dp)
-                                    .clip(CircleShape)
-                                    .background(accentColor.copy(alpha = 0.7f)),
-                            )
-                            Text(
-                                text = buildString {
-                                    append(item.name)
-                                    if (item.quantity.isNotBlank()) append(" (${item.quantity})")
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                }
-            }
         }
     }
 }

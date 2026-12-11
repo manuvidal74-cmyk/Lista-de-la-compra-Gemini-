@@ -31,9 +31,14 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -244,7 +249,7 @@ fun StoreEditorDialog(
     )
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ItemEditorDialog(
     initialItem: ShoppingItem? = null,
@@ -259,10 +264,10 @@ fun ItemEditorDialog(
     var aisle by remember(initialItem) { mutableStateOf(initialItem?.aisle.orEmpty()) }
     var note by remember(initialItem) { mutableStateOf(initialItem?.note.orEmpty()) }
     var showError by remember { mutableStateOf(false) }
+    var aisleMenuExpanded by remember { mutableStateOf(false) }
     var lastAddedName by remember { mutableStateOf<String?>(null) }
 
     val nameFocusRequester = remember { FocusRequester() }
-    val quickQuantities = remember { listOf("1 ud", "2 uds", "3 uds", "500 g", "1 kg", "1 L") }
 
     LaunchedEffect(isEditingExisting) {
         if (!isEditingExisting) {
@@ -283,7 +288,7 @@ fun ItemEditorDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 lastAddedName?.let { added ->
                     Surface(
@@ -311,87 +316,122 @@ fun ItemEditorDialog(
                     }
                 }
 
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = {
-                        if (it.length <= 80) {
-                            name = it
-                            showError = false
-                        }
-                    },
-                    label = { Text("Producto") },
-                    placeholder = { Text("Ej. Aceite de oliva virgen extra") },
-                    singleLine = true,
-                    isError = showError && name.trim().isEmpty(),
-                    supportingText = {
-                        if (showError && name.trim().isEmpty()) {
-                            Text("Introduce el nombre del producto")
-                        } else {
-                            Text("${name.length}/80")
-                        }
-                    },
-                    keyboardOptions = KeyboardOptions(
-                        capitalization = KeyboardCapitalization.Sentences,
-                        imeAction = ImeAction.Next,
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .focusRequester(nameFocusRequester)
-                        .testTag("item_name_input"),
-                )
-
-                OutlinedTextField(
-                    value = quantity,
-                    onValueChange = { if (it.length <= 30) quantity = it },
-                    label = { Text("Cantidad (opcional)") },
-                    placeholder = { Text("Ej. 2 botellas, 500 g, 1 pack") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("item_quantity_input"),
-                )
-
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    quickQuantities.forEach { preset ->
-                        FilterChip(
-                            selected = quantity == preset,
-                            onClick = { quantity = if (quantity == preset) "" else preset },
-                            label = { Text(preset) },
-                        )
-                    }
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = {
+                            if (it.length <= 80) {
+                                name = it
+                                showError = false
+                            }
+                        },
+                        label = { Text("Producto", maxLines = 1) },
+                        placeholder = { Text("Ej. Leche") },
+                        singleLine = true,
+                        isError = showError && name.trim().isEmpty(),
+                        keyboardOptions = KeyboardOptions(
+                            capitalization = KeyboardCapitalization.Sentences,
+                            imeAction = ImeAction.Next,
+                        ),
+                        modifier = Modifier
+                            .weight(1.65f)
+                            .focusRequester(nameFocusRequester)
+                            .testTag("item_name_input"),
+                    )
+
+                    OutlinedTextField(
+                        value = quantity,
+                        onValueChange = { if (it.length <= 30) quantity = it },
+                        label = { Text("Cantidad", maxLines = 1) },
+                        placeholder = { Text("2 uds") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(
+                            onDone = {
+                                val trimmed = name.trim()
+                                if (trimmed.isEmpty()) showError = true
+                                else onSave(trimmed, quantity.trim(), aisle.trim(), note.trim())
+                            }
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("item_quantity_input"),
+                    )
                 }
 
-                Text(
-                    text = "Sección o pasillo (opcional)",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                if (showError && name.trim().isEmpty()) {
+                    Text(
+                        text = "Introduce el nombre del producto",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
 
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ExposedDropdownMenuBox(
+                    expanded = aisleMenuExpanded,
+                    onExpandedChange = { aisleMenuExpanded = it },
                 ) {
-                    AISLE_SUGGESTIONS.forEach { suggestion ->
-                        FilterChip(
-                            selected = aisle == suggestion,
-                            onClick = { aisle = if (aisle == suggestion) "" else suggestion },
-                            label = { Text(suggestion) },
-                        )
+                    OutlinedTextField(
+                        value = aisle,
+                        onValueChange = {},
+                        readOnly = true,
+                        singleLine = true,
+                        label = { Text("Sección o pasillo (opcional)") },
+                        placeholder = { Text("Elegir sección") },
+                        trailingIcon = {
+                            ExposedDropdownMenuDefaults.TrailingIcon(expanded = aisleMenuExpanded)
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                            .testTag("item_aisle_dropdown"),
+                    )
+
+                    ExposedDropdownMenu(
+                        expanded = aisleMenuExpanded,
+                        onDismissRequest = { aisleMenuExpanded = false },
+                    ) {
+                        if (aisle.isNotEmpty()) {
+                            DropdownMenuItem(
+                                text = { Text("Sin sección") },
+                                onClick = {
+                                    aisle = ""
+                                    aisleMenuExpanded = false
+                                },
+                            )
+                        }
+                        AISLE_SUGGESTIONS.forEach { suggestion ->
+                            DropdownMenuItem(
+                                text = { Text(suggestion) },
+                                trailingIcon = if (aisle == suggestion) {
+                                    {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Check,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                } else {
+                                    null
+                                },
+                                onClick = {
+                                    aisle = suggestion
+                                    aisleMenuExpanded = false
+                                },
+                            )
+                        }
                     }
                 }
 
                 OutlinedTextField(
                     value = note,
                     onValueChange = { if (it.length <= 120) note = it },
-                    label = { Text("Nota o marca (opcional)") },
-                    placeholder = { Text("Ej. Sin gluten, formato ahorro…") },
-                    maxLines = 2,
+                    label = { Text("Nota (opcional)") },
+                    placeholder = { Text("Marca, sin gluten…") },
+                    singleLine = true,
                     keyboardOptions = KeyboardOptions(
                         capitalization = KeyboardCapitalization.Sentences,
                         imeAction = ImeAction.Done,
