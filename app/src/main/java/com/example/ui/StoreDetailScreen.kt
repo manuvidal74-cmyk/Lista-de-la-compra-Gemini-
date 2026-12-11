@@ -48,6 +48,7 @@ import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.ShoppingCartCheckout
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -87,7 +88,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
-import com.example.data.AISLE_SUGGESTIONS
+import com.example.data.AisleColor
+import com.example.data.CustomAisle
+import com.example.data.HabitualItem
 import com.example.data.ShoppingItem
 import com.example.data.StoreCategory
 import com.example.data.StoreColor
@@ -114,6 +117,8 @@ private data class DepartmentGroup(
 @Composable
 fun StoreDetailScreen(
     summary: StoreWithSummary,
+    aisles: List<CustomAisle>,
+    habitualItems: List<HabitualItem>,
     snackbarHostState: SnackbarHostState,
     onBack: () -> Unit,
     onUpdateStore: (name: String, category: StoreCategory, colorKey: StoreColor, note: String) -> Unit,
@@ -124,6 +129,13 @@ fun StoreDetailScreen(
     onDeleteItem: (String) -> Unit,
     onClearChecked: (List<ShoppingItem>) -> Unit,
     onUncheckAll: (List<ShoppingItem>) -> Unit,
+    onAddAisle: (name: String, colorKey: AisleColor) -> Unit,
+    onUpdateAisle: (aisle: CustomAisle, newName: String, newColorKey: AisleColor) -> Unit,
+    onMoveAisle: (fromIndex: Int, toIndex: Int) -> Unit,
+    onDeleteAisle: (String) -> Unit,
+    onAddHabitual: (name: String, quantity: String, aisle: String) -> Unit,
+    onUpdateHabitual: (id: String, name: String, quantity: String, aisle: String) -> Unit,
+    onDeleteHabitual: (String) -> Unit,
 ) {
     BackHandler(onBack = onBack)
 
@@ -138,13 +150,15 @@ fun StoreDetailScreen(
     var showDeleteStoreConfirm by remember { mutableStateOf(false) }
     var showCheckedSection by remember { mutableStateOf(true) }
     var menuExpanded by remember { mutableStateOf(false) }
+    var showHabitualsSheet by remember { mutableStateOf(false) }
+    var personalizeSheetTab by remember { mutableStateOf<PersonalizeTab?>(null) }
 
     val pendingItems = remember(summary.items) { summary.items.filter { !it.checked } }
     val checkedItems = remember(summary.items) { summary.items.filter { it.checked } }
 
     val fallbackDeptColor = MaterialTheme.colorScheme.outline
-    val departmentGroups = remember(pendingItems, fallbackDeptColor) {
-        groupItemsByDepartment(pendingItems, fallbackDeptColor)
+    val departmentGroups = remember(pendingItems, aisles, fallbackDeptColor) {
+        groupItemsByDepartment(pendingItems, aisles, fallbackDeptColor)
     }
 
     Scaffold(
@@ -330,42 +344,56 @@ fun StoreDetailScreen(
 
                 // List Content
                 if (summary.items.isEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .verticalScroll(rememberScrollState())
-                            .padding(start = 28.dp, end = 28.dp, top = 24.dp, bottom = 96.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 14.dp, end = 14.dp, top = 12.dp),
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(72.dp)
-                                    .clip(CircleShape)
-                                    .background(accentColor.copy(alpha = 0.14f)),
-                                contentAlignment = Alignment.Center,
+                            StoreToolsPillRow(
+                                habitualCount = habitualItems.size,
+                                onOpenPersonalize = { personalizeSheetTab = PersonalizeTab.AISLES },
+                                onOpenHabituals = { showHabitualsSheet = true },
+                            )
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .verticalScroll(rememberScrollState())
+                                .padding(start = 28.dp, end = 28.dp, top = 16.dp, bottom = 96.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.ShoppingCartCheckout,
-                                    contentDescription = null,
-                                    tint = accentColor,
-                                    modifier = Modifier.size(34.dp),
+                                Box(
+                                    modifier = Modifier
+                                        .size(72.dp)
+                                        .clip(CircleShape)
+                                        .background(accentColor.copy(alpha = 0.14f)),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.ShoppingCartCheckout,
+                                        contentDescription = null,
+                                        tint = accentColor,
+                                        modifier = Modifier.size(34.dp),
+                                    )
+                                }
+                                Text(
+                                    text = stringResource(R.string.items_empty_title),
+                                    style = MaterialTheme.typography.titleLarge,
+                                    textAlign = TextAlign.Center,
+                                )
+                                Text(
+                                    text = stringResource(R.string.items_empty_subtitle),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center,
                                 )
                             }
-                            Text(
-                                text = stringResource(R.string.items_empty_title),
-                                style = MaterialTheme.typography.titleLarge,
-                                textAlign = TextAlign.Center,
-                            )
-                            Text(
-                                text = stringResource(R.string.items_empty_subtitle),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center,
-                            )
                         }
                     }
                 } else {
@@ -373,12 +401,20 @@ fun StoreDetailScreen(
                         contentPadding = PaddingValues(
                             start = 14.dp,
                             end = 14.dp,
-                            top = 12.dp,
+                            top = 10.dp,
                             bottom = 104.dp,
                         ),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(7.dp),
                         modifier = Modifier.fillMaxSize(),
                     ) {
+                        item(key = "tools_row") {
+                            StoreToolsPillRow(
+                                habitualCount = habitualItems.size,
+                                onOpenPersonalize = { personalizeSheetTab = PersonalizeTab.AISLES },
+                                onOpenHabituals = { showHabitualsSheet = true },
+                            )
+                        }
+
                         item(key = "filter_bar") {
                             FilterPillRow(
                                 selectedFilter = selectedFilter,
@@ -499,7 +535,7 @@ fun StoreDetailScreen(
                             if (showCheckedSection) {
                                 item(key = "checked_group_card") {
                                     Surface(
-                                        shape = RoundedCornerShape(16.dp),
+                                        shape = RoundedCornerShape(13.dp),
                                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
                                         modifier = Modifier.fillMaxWidth(),
                                     ) {
@@ -536,6 +572,7 @@ fun StoreDetailScreen(
     if (showAddDialog) {
         ItemEditorDialog(
             initialItem = null,
+            availableAisles = aisles,
             onDismiss = { showAddDialog = false },
             onSave = { name, quantity, aisle, note ->
                 showAddDialog = false
@@ -547,6 +584,7 @@ fun StoreDetailScreen(
     editingItem?.let { item ->
         ItemEditorDialog(
             initialItem = item,
+            availableAisles = aisles,
             onDismiss = { editingItem = null },
             onSave = { name, quantity, aisle, note ->
                 editingItem = null
@@ -556,6 +594,38 @@ fun StoreDetailScreen(
                 editingItem = null
                 onDeleteItem(item.id)
             },
+        )
+    }
+
+    if (showHabitualsSheet) {
+        HabitualsPickerSheet(
+            habitualItems = habitualItems,
+            pendingStoreItems = pendingItems,
+            accentColor = accentColor,
+            onDismiss = { showHabitualsSheet = false },
+            onAddHabitualToStore = { habitual ->
+                onAddItem(habitual.name, habitual.quantity, habitual.aisle, "")
+            },
+            onRemovePendingItem = onDeleteItem,
+            onOpenPersonalizeHabituals = {
+                personalizeSheetTab = PersonalizeTab.HABITUALS
+            },
+        )
+    }
+
+    personalizeSheetTab?.let { activeTab ->
+        PersonalizeSheet(
+            initialTab = activeTab,
+            aisles = aisles,
+            habitualItems = habitualItems,
+            onDismiss = { personalizeSheetTab = null },
+            onAddAisle = onAddAisle,
+            onUpdateAisle = onUpdateAisle,
+            onMoveAisle = onMoveAisle,
+            onDeleteAisle = onDeleteAisle,
+            onAddHabitual = onAddHabitual,
+            onUpdateHabitual = onUpdateHabitual,
+            onDeleteHabitual = onDeleteHabitual,
         )
     }
 
@@ -595,6 +665,92 @@ fun StoreDetailScreen(
                 }
             },
         )
+    }
+}
+
+@Composable
+private fun StoreToolsPillRow(
+    habitualCount: Int,
+    onOpenPersonalize: () -> Unit,
+    onOpenHabituals: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Surface(
+            onClick = onOpenPersonalize,
+            shape = RoundedCornerShape(50),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = androidx.compose.foundation.BorderStroke(
+                width = 1.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
+            ),
+            modifier = Modifier
+                .weight(1f)
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("personalize_button"),
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Tune,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = stringResource(R.string.items_personalize),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+
+        Surface(
+            onClick = onOpenHabituals,
+            shape = RoundedCornerShape(50),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = androidx.compose.foundation.BorderStroke(
+                width = 1.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
+            ),
+            modifier = Modifier
+                .weight(1f)
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("habituals_button"),
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.items_habituals),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = habitualCount.toString(),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
+        }
     }
 }
 
@@ -695,14 +851,14 @@ private fun DepartmentGroupRow(
             modifier = Modifier
                 .width(86.dp)
                 .fillMaxHeight()
-                .padding(end = 8.dp, top = 8.dp, bottom = 8.dp),
+                .padding(end = 8.dp, top = 4.dp, bottom = 4.dp),
             contentAlignment = Alignment.CenterStart,
         ) {
             Text(
                 text = group.name.uppercase(),
                 style = MaterialTheme.typography.labelSmall.copy(
                     fontSize = 11.sp,
-                    lineHeight = 14.sp,
+                    lineHeight = 13.sp,
                     letterSpacing = 0.4.sp,
                 ),
                 fontWeight = FontWeight.SemiBold,
@@ -715,7 +871,7 @@ private fun DepartmentGroupRow(
         // Thin vertical department color indicator
         Box(
             modifier = Modifier
-                .padding(vertical = 3.dp)
+                .padding(vertical = 2.dp)
                 .width(3.dp)
                 .fillMaxHeight()
                 .clip(RoundedCornerShape(50))
@@ -726,7 +882,7 @@ private fun DepartmentGroupRow(
 
         // Grouped compact item rows inside a single card
         Surface(
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(13.dp),
             color = MaterialTheme.colorScheme.surfaceContainerLowest,
             tonalElevation = 1.dp,
             modifier = Modifier.weight(1f),
@@ -764,41 +920,47 @@ private fun CompactItemRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .defaultMinSize(minHeight = 48.dp)
+            .defaultMinSize(minHeight = 38.dp)
             .combinedClickable(
                 onClick = onToggle,
                 onLongClick = onEdit,
             )
-            .padding(start = 10.dp, end = 2.dp, top = 4.dp, bottom = 4.dp)
+            .padding(start = 6.dp, end = 4.dp, top = 2.dp, bottom = 2.dp)
             .testTag("shopping_item_${item.id}"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             modifier = Modifier
-                .minimumInteractiveComponentSize()
-                .size(22.dp)
-                .clip(RoundedCornerShape(7.dp))
-                .background(if (item.checked) accentColor else Color.Transparent)
-                .border(
-                    width = 1.75.dp,
-                    color = if (item.checked) accentColor else MaterialTheme.colorScheme.outline,
-                    shape = RoundedCornerShape(7.dp),
-                )
+                .size(34.dp)
+                .clip(RoundedCornerShape(9.dp))
                 .clickable(onClick = onToggle)
                 .testTag("toggle_item_${item.id}"),
             contentAlignment = Alignment.Center,
         ) {
-            androidx.compose.animation.AnimatedVisibility(visible = item.checked) {
-                Icon(
-                    imageVector = Icons.Rounded.Check,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(14.dp),
-                )
+            Box(
+                modifier = Modifier
+                    .size(20.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(if (item.checked) accentColor else Color.Transparent)
+                    .border(
+                        width = 1.6.dp,
+                        color = if (item.checked) accentColor else MaterialTheme.colorScheme.outline,
+                        shape = RoundedCornerShape(6.dp),
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                androidx.compose.animation.AnimatedVisibility(visible = item.checked) {
+                    Icon(
+                        imageVector = Icons.Rounded.Check,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(13.dp),
+                    )
+                }
             }
         }
 
-        Spacer(modifier = Modifier.width(8.dp))
+        Spacer(modifier = Modifier.width(4.dp))
 
         Row(
             modifier = Modifier.weight(1f),
@@ -845,15 +1007,19 @@ private fun CompactItemRow(
             }
         }
 
-        IconButton(
-            onClick = onDelete,
-            modifier = Modifier.testTag("delete_item_${item.id}"),
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .clip(CircleShape)
+                .clickable(onClick = onDelete)
+                .testTag("delete_item_${item.id}"),
+            contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = Icons.Rounded.Close,
                 contentDescription = "Eliminar producto",
                 tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(17.dp),
             )
         }
     }
@@ -861,27 +1027,49 @@ private fun CompactItemRow(
 
 private fun groupItemsByDepartment(
     items: List<ShoppingItem>,
+    aisles: List<CustomAisle>,
     fallbackColor: Color,
 ): List<DepartmentGroup> {
     if (items.isEmpty()) return emptyList()
 
+    val othersName = aisles.firstOrNull {
+        it.baseKey.equals("Otros", ignoreCase = true) ||
+            it.name.equals("Otros", ignoreCase = true)
+    }?.name ?: "Otros"
+
     val grouped = items.groupBy { item ->
-        item.aisle.trim().ifEmpty { "Otros" }
+        item.aisle.trim().ifEmpty { othersName }
     }
 
-    val orderIndex = AISLE_SUGGESTIONS.withIndex().associate { it.value.lowercase() to it.index }
+    val aisleByName = aisles.withIndex().associate { (index, aisle) ->
+        aisle.name.lowercase() to (index to aisle.resolvedColor.color)
+    }
+    val aisleByBaseKey = aisles.withIndex()
+        .filter { it.value.baseKey.isNotBlank() }
+        .associate { (index, aisle) ->
+            aisle.baseKey.lowercase() to (index to aisle.resolvedColor.color)
+        }
 
     val sortedKeys = grouped.keys.sortedWith(
         compareBy<String>(
-            { orderIndex[it.lowercase()] ?: Int.MAX_VALUE - 1 },
+            { key ->
+                val lower = key.lowercase()
+                aisleByName[lower]?.first
+                    ?: aisleByBaseKey[lower]?.first
+                    ?: Int.MAX_VALUE - 1
+            },
             { it.lowercase() },
         )
     )
 
     return sortedKeys.map { dept ->
+        val lower = dept.lowercase()
+        val matchedColor = aisleByName[lower]?.second
+            ?: aisleByBaseKey[lower]?.second
+            ?: departmentColor(dept, fallbackColor)
         DepartmentGroup(
             name = dept,
-            accentColor = departmentColor(dept, fallbackColor),
+            accentColor = matchedColor,
             items = grouped.getValue(dept),
         )
     }

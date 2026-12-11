@@ -3,6 +3,11 @@ package com.example.ui
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.AisleColor
+import com.example.data.CustomAisle
+import com.example.data.CustomizationRepository
+import com.example.data.DEFAULT_AISLE_SPECS
+import com.example.data.HabitualItem
 import com.example.data.ShoppingItem
 import com.example.data.ShoppingRepository
 import com.example.data.Store
@@ -40,20 +45,33 @@ data class DashboardData(
     val stores: List<StoreWithSummary>,
     val totalPendingItems: Int,
     val totalCheckedItems: Int,
+    val aisles: List<CustomAisle>,
+    val habitualItems: List<HabitualItem>,
 )
 
 class ShoppingViewModel(
     private val repository: ShoppingRepository,
+    private val customizationRepository: CustomizationRepository,
     private val currentUserId: String,
 ) : ViewModel() {
 
     private val _events = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val events: SharedFlow<String> = _events.asSharedFlow()
 
+    init {
+        if (currentUserId.isNotBlank()) {
+            viewModelScope.launch {
+                customizationRepository.ensureDefaultsInitialized(currentUserId)
+            }
+        }
+    }
+
     val dashboardState: StateFlow<UiState<DashboardData>> = combine(
         repository.observeStores(currentUserId),
         repository.observeItems(currentUserId),
-    ) { stores, items ->
+        customizationRepository.observeAisles(currentUserId),
+        customizationRepository.observeHabitualItems(currentUserId),
+    ) { stores, items, remoteAisles, habitualItems ->
         val itemsByStore = items.groupBy { it.storeId }
         val sortedStores = stores
             .sortedByDescending { it.updatedAt ?: it.createdAt ?: Timestamp(0, 0) }
@@ -69,10 +87,26 @@ class ShoppingViewModel(
                     checkedCount = checked,
                 )
             }
+
+        val resolvedAisles = remoteAisles.ifEmpty {
+            DEFAULT_AISLE_SPECS.mapIndexed { index, spec ->
+                CustomAisle(
+                    id = "default_$index",
+                    userId = currentUserId,
+                    name = spec.name,
+                    colorKey = spec.colorKey.name,
+                    sortOrder = spec.sortOrder,
+                    baseKey = spec.name,
+                )
+            }
+        }
+
         DashboardData(
             stores = sortedStores,
             totalPendingItems = items.count { !it.checked },
             totalCheckedItems = items.count { it.checked },
+            aisles = resolvedAisles,
+            habitualItems = habitualItems,
         )
     }
         .mapUiState()
@@ -210,6 +244,89 @@ class ShoppingViewModel(
                 }
                 .onFailure { error ->
                     _events.tryEmit(error.localizedMessage ?: "No se pudieron desmarcar los productos")
+                }
+        }
+    }
+
+    // --- Custom Aisles & Habitual Items ---
+
+    fun addAisle(name: String, colorKey: AisleColor, nextSortOrder: Int) {
+        viewModelScope.launch {
+            customizationRepository.ensureDefaultsInitialized(currentUserId)
+            customizationRepository.addAisle(name, colorKey, nextSortOrder)
+                .onFailure { error ->
+                    _events.tryEmit(error.localizedMessage ?: "No se pudo crear el pasillo")
+                }
+        }
+    }
+
+    fun updateAisle(aisle: CustomAisle, newName: String, newColorKey: AisleColor) {
+        viewModelScope.launch {
+            customizationRepository.ensureDefaultsInitialized(currentUserId)
+            customizationRepository.updateAisle(
+                aisleId = aisle.id,
+                oldName = aisle.name,
+                newName = newName,
+                colorKey = newColorKey,
+                sortOrder = aisle.sortOrder,
+            ).onFailure { error ->
+                _events.tryEmit(error.localizedMessage ?: "No se pudo actualizar el pasillo")
+            }
+        }
+    }
+
+    fun moveAisle(currentAisles: List<CustomAisle>, fromIndex: Int, toIndex: Int) {
+        if (fromIndex !in currentAisles.indices || toIndex !in currentAisles.indices || fromIndex == toIndex) {
+            return
+        }
+        val mutable = currentAisles.toMutableList()
+        val moved = mutable.removeAt(fromIndex)
+        mutable.add(toIndex, moved)
+        viewModelScope.launch {
+            customizationRepository.ensureDefaultsInitialized(currentUserId)
+            customizationRepository.reorderAisles(mutable.map { it.id })
+                .onFailure { error ->
+                    _events.tryEmit(error.localizedMessage ?: "No se pudo reordenar los pasillos")
+                }
+        }
+    }
+
+    fun deleteAisle(aisleId: String) {
+        viewModelScope.launch {
+            customizationRepository.ensureDefaultsInitialized(currentUserId)
+            customizationRepository.deleteAisle(aisleId)
+                .onFailure { error ->
+                    _events.tryEmit(error.localizedMessage ?: "No se pudo eliminar el pasillo")
+                }
+        }
+    }
+
+    fun addHabitualItem(name: String, quantity: String, aisle: String) {
+        viewModelScope.launch {
+            customizationRepository.ensureDefaultsInitialized(currentUserId)
+            customizationRepository.addHabitualItem(name, quantity, aisle)
+                .onFailure { error ->
+                    _events.tryEmit(error.localizedMessage ?: "No se pudo añadir el producto habitual")
+                }
+        }
+    }
+
+    fun updateHabitualItem(habitualId: String, name: String, quantity: String, aisle: String) {
+        viewModelScope.launch {
+            customizationRepository.ensureDefaultsInitialized(currentUserId)
+            customizationRepository.updateHabitualItem(habitualId, name, quantity, aisle)
+                .onFailure { error ->
+                    _events.tryEmit(error.localizedMessage ?: "No se pudo guardar el producto habitual")
+                }
+        }
+    }
+
+    fun deleteHabitualItem(habitualId: String) {
+        viewModelScope.launch {
+            customizationRepository.ensureDefaultsInitialized(currentUserId)
+            customizationRepository.deleteHabitualItem(habitualId)
+                .onFailure { error ->
+                    _events.tryEmit(error.localizedMessage ?: "No se pudo eliminar el producto habitual")
                 }
         }
     }

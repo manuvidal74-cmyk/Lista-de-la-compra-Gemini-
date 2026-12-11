@@ -85,6 +85,104 @@
         }
       },
       "required": ["userId", "storeId", "name", "quantity", "aisle", "note", "checked", "createdAt", "updatedAt"]
+    },
+    "CustomAisle": {
+      "title": "CustomAisle",
+      "description": "A customizable shopping aisle/department (name, color, and display order) synced across devices.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase UID of the Google account owner."
+        },
+        "name": {
+          "type": "string",
+          "description": "Display name of the aisle (1 to 40 characters)."
+        },
+        "colorKey": {
+          "type": "string",
+          "enum": ["EMERALD", "COBALT", "AMBER", "TERRACOTTA", "BERRY", "PURPLE", "TEAL", "SLATE"],
+          "description": "Color key for the aisle's vertical indicator bar."
+        },
+        "sortOrder": {
+          "type": "integer",
+          "description": "Display sort order index (0 to 1000)."
+        },
+        "baseKey": {
+          "type": "string",
+          "description": "Optional canonical classifier key (e.g. 'Lácteos') preserved across renames (up to 40 characters)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of aisle creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last aisle update."
+        }
+      },
+      "required": ["userId", "name", "colorKey", "sortOrder", "baseKey", "createdAt", "updatedAt"]
+    },
+    "HabitualItem": {
+      "title": "HabitualItem",
+      "description": "A user-customizable frequently bought product for quick selection into any store list.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase UID of the Google account owner."
+        },
+        "name": {
+          "type": "string",
+          "description": "Habitual product name (1 to 80 characters)."
+        },
+        "quantity": {
+          "type": "string",
+          "description": "Default quantity string (up to 30 characters)."
+        },
+        "aisle": {
+          "type": "string",
+          "description": "Default aisle or section label (up to 40 characters)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of habitual item creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": ["userId", "name", "quantity", "aisle", "createdAt", "updatedAt"]
+    },
+    "UserConfig": {
+      "title": "UserConfig",
+      "description": "Tracks one-time initialization flags for user-customizable aisles and habitual products.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase UID of the Google account owner."
+        },
+        "aislesInitialized": {
+          "type": "boolean",
+          "description": "Whether default aisles have been materialized for this user."
+        },
+        "habitualsInitialized": {
+          "type": "boolean",
+          "description": "Whether starter habitual items have been materialized for this user."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last config update."
+        }
+      },
+      "required": ["userId", "aislesInitialized", "habitualsInitialized", "updatedAt"]
     }
   },
   "firestore": {
@@ -95,6 +193,18 @@
     "/users/{userId}/items/{itemId}": {
       "schema": { "$ref": "#/entities/ShoppingItem" },
       "description": "User-scoped collection of shopping list products linked to a store via storeId."
+    },
+    "/users/{userId}/aisles/{aisleId}": {
+      "schema": { "$ref": "#/entities/CustomAisle" },
+      "description": "User-scoped collection of customized shopping aisles and their display order."
+    },
+    "/users/{userId}/habitualItems/{habitualId}": {
+      "schema": { "$ref": "#/entities/HabitualItem" },
+      "description": "User-scoped collection of frequently bought products."
+    },
+    "/users/{userId}/meta/{configId}": {
+      "schema": { "$ref": "#/entities/UserConfig" },
+      "description": "User initialization metadata document ('config')."
     }
   }
 }

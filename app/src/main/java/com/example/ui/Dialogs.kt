@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.AISLE_SUGGESTIONS
 import com.example.data.AisleClassifier
+import com.example.data.CustomAisle
 import com.example.data.ShoppingItem
 import com.example.data.Store
 import com.example.data.StoreCategory
@@ -253,6 +254,7 @@ fun StoreEditorDialog(
 @Composable
 fun ItemEditorDialog(
     initialItem: ShoppingItem? = null,
+    availableAisles: List<CustomAisle> = emptyList(),
     onDismiss: () -> Unit,
     onSave: (name: String, quantity: String, aisle: String, note: String) -> Unit,
     onDelete: (() -> Unit)? = null,
@@ -264,7 +266,7 @@ fun ItemEditorDialog(
         mutableStateOf(
             initialItem?.aisle?.ifBlank { null }
                 ?: if (!isEditingExisting && initialItem?.name?.isNotBlank() == true) {
-                    AisleClassifier.detectAisle(initialItem.name)
+                    AisleClassifier.detectAisle(initialItem.name, availableAisles)
                 } else {
                     ""
                 }
@@ -312,7 +314,7 @@ fun ItemEditorDialog(
                                 name = it
                                 showError = false
                                 if (!hasManualAisle) {
-                                    aisle = AisleClassifier.detectAisle(it)
+                                    aisle = AisleClassifier.detectAisle(it, availableAisles)
                                 }
                             }
                         },
@@ -400,7 +402,10 @@ fun ItemEditorDialog(
                                 },
                             )
                         }
-                        AISLE_SUGGESTIONS.forEach { suggestion ->
+                        val aisleOptions = remember(availableAisles) {
+                            availableAisles.map { it.name }.ifEmpty { AISLE_SUGGESTIONS }
+                        }
+                        aisleOptions.forEach { suggestion ->
                             DropdownMenuItem(
                                 text = { Text(suggestion) },
                                 trailingIcon = if (aisle == suggestion) {

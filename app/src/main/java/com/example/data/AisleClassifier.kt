@@ -222,6 +222,22 @@ object AisleClassifier {
         )
     }
 
+    fun detectAisle(productName: String, customAisles: List<CustomAisle>): String {
+        val baseAisle = detectAisle(productName)
+        if (baseAisle.isEmpty() || customAisles.isEmpty()) return baseAisle
+
+        customAisles.firstOrNull {
+            it.baseKey.equals(baseAisle, ignoreCase = true) ||
+                it.name.equals(baseAisle, ignoreCase = true)
+        }?.let { return it.name }
+
+        // If the matched aisle was removed, fall back to custom "Otros" or last aisle
+        return customAisles.firstOrNull {
+            it.baseKey.equals("Otros", ignoreCase = true) ||
+                it.name.equals("Otros", ignoreCase = true)
+        }?.name ?: customAisles.last().name
+    }
+
     fun detectAisle(productName: String): String {
         val normalized = normalize(productName)
         if (normalized.isEmpty()) return ""

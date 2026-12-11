@@ -67,6 +67,53 @@ service cloud.firestore {
              data.updatedAt <= request.time;
     }
 
+    function isValidCustomAisle(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.userId.size() <= 128 &&
+             data.name is string &&
+             data.name.size() >= 1 &&
+             data.name.size() <= 40 &&
+             data.colorKey is string &&
+             data.colorKey in ['EMERALD', 'COBALT', 'AMBER', 'TERRACOTTA', 'BERRY', 'PURPLE', 'TEAL', 'SLATE'] &&
+             data.sortOrder is int &&
+             data.sortOrder >= 0 &&
+             data.sortOrder <= 1000 &&
+             data.baseKey is string &&
+             data.baseKey.size() <= 40 &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isValidHabitualItem(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.userId.size() <= 128 &&
+             data.name is string &&
+             data.name.size() >= 1 &&
+             data.name.size() <= 80 &&
+             data.quantity is string &&
+             data.quantity.size() <= 30 &&
+             data.aisle is string &&
+             data.aisle.size() <= 40 &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isValidUserConfig(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.userId.size() <= 128 &&
+             data.aislesInitialized is bool &&
+             data.habitualsInitialized is bool &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
     match /users/{userId}/stores/{storeId} {
       allow get: if isOwner(userId) && isValidId(storeId);
       allow list: if isOwner(userId);
@@ -107,10 +154,75 @@ service cloud.firestore {
                          // Action: Toggle checked while shopping
                          incoming().diff(existing()).affectedKeys().hasOnly(['checked', 'updatedAt']) ||
                          // Action: Edit item details
-                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'quantity', 'aisle', 'note', 'checked', 'updatedAt'])
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'quantity', 'aisle', 'note', 'checked', 'updatedAt']) ||
+                         // Action: Cascade aisle rename onto matching items
+                         incoming().diff(existing()).affectedKeys().hasOnly(['aisle', 'updatedAt'])
                        );
 
       allow delete: if isOwner(userId) && isValidId(itemId);
+    }
+
+    match /users/{userId}/aisles/{aisleId} {
+      allow get: if isOwner(userId) && isValidId(aisleId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(aisleId) &&
+                       incoming().keys().hasAll(['userId', 'name', 'colorKey', 'sortOrder', 'baseKey', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'name', 'colorKey', 'sortOrder', 'baseKey', 'createdAt', 'updatedAt']) &&
+                       isValidCustomAisle(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(aisleId) &&
+                       isValidCustomAisle(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt && (
+                         // Action: Update aisle name/color/sortOrder
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'colorKey', 'sortOrder', 'updatedAt']) ||
+                         // Action: Reorder aisle
+                         incoming().diff(existing()).affectedKeys().hasOnly(['sortOrder', 'updatedAt'])
+                       );
+
+      allow delete: if isOwner(userId) && isValidId(aisleId);
+    }
+
+    match /users/{userId}/habitualItems/{habitualId} {
+      allow get: if isOwner(userId) && isValidId(habitualId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(habitualId) &&
+                       incoming().keys().hasAll(['userId', 'name', 'quantity', 'aisle', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'name', 'quantity', 'aisle', 'createdAt', 'updatedAt']) &&
+                       isValidHabitualItem(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(habitualId) &&
+                       isValidHabitualItem(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['name', 'quantity', 'aisle', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(habitualId);
+    }
+
+    match /users/{userId}/meta/{configId} {
+      allow get: if isOwner(userId) && configId == 'config';
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       configId == 'config' &&
+                       incoming().keys().hasAll(['userId', 'aislesInitialized', 'habitualsInitialized', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'aislesInitialized', 'habitualsInitialized', 'updatedAt']) &&
+                       isValidUserConfig(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       configId == 'config' &&
+                       isValidUserConfig(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['aislesInitialized', 'habitualsInitialized', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && configId == 'config';
     }
   }
 }

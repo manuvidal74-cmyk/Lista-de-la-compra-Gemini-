@@ -208,3 +208,65 @@ test("Cross-user access, orphaned items, shadow fields, and immutable mutations 
     })
   );
 });
+
+test("Owner can manage custom aisles, habitual items, and user config with cross-user isolation", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const created = new Date(Date.now() - 10000);
+  const updated = new Date(Date.now() - 1000);
+
+  // User config
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("meta").doc("config").set({
+      userId: ALICE_UID,
+      aislesInitialized: true,
+      habitualsInitialized: true,
+      updatedAt: created,
+    })
+  );
+
+  // Create and update custom aisle
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("aisles").doc("aisle_1").set({
+      userId: ALICE_UID,
+      name: "Lácteos y huevos",
+      colorKey: "COBALT",
+      sortOrder: 0,
+      baseKey: "Lácteos",
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("aisles").doc("aisle_1").update({
+      sortOrder: 2,
+      updatedAt: updated,
+    })
+  );
+
+  // Create and update habitual item
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("habitualItems").doc("hab_1").set({
+      userId: ALICE_UID,
+      name: "Leche semidesnatada",
+      quantity: "6 L",
+      aisle: "Lácteos y huevos",
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("habitualItems").doc("hab_1").update({
+      name: "Leche entera",
+      quantity: "6 L",
+      aisle: "Lácteos y huevos",
+      updatedAt: updated,
+    })
+  );
+
+  // Bob cannot read or write Alice's aisles, habituals, or config
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("aisles").get());
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("habitualItems").get());
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("meta").doc("config").get());
+});
+

@@ -21,6 +21,8 @@
     <string name="items_quick_add_hint">Añadir producto (ej. Leche entera)</string>
     <string name="items_add_details">Añadir con detalles</string>
     <string name="items_add_fab">Añadir</string>
+    <string name="items_personalize">Personalizar</string>
+    <string name="items_habituals">Habituales</string>
     <string name="items_filter_all">Todo</string>
     <string name="items_filter_pending">Por comprar</string>
     <string name="items_pending_section">Por comprar</string>

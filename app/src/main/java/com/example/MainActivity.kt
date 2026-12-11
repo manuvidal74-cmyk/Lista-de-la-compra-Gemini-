@@ -25,6 +25,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.auth.attemptAutoSignIn
 import com.example.auth.signOutWithCleanup
+import com.example.data.CustomizationRepository
 import com.example.data.ShoppingRepository
 import com.example.ui.AccountSyncDialog
 import com.example.ui.AuthScreen
@@ -119,7 +120,11 @@ private fun AuthenticatedApp(
                 }
                 val databaseId = app.getString(R.string.firestore_database_id)
                 val db = FirebaseFirestore.getInstance(databaseId)
-                ShoppingViewModel(ShoppingRepository(db), currentUserId)
+                ShoppingViewModel(
+                    repository = ShoppingRepository(db),
+                    customizationRepository = CustomizationRepository(db),
+                    currentUserId = currentUserId,
+                )
             }
         },
     )
@@ -176,8 +181,14 @@ private fun AuthenticatedApp(
                 onOpenAccountDialog = { showAccountDialog = true },
             )
         } else {
+            val dashboardData = (uiState as? UiState.Success)?.data
+            val aisles = dashboardData?.aisles.orEmpty()
+            val habitualItems = dashboardData?.habitualItems.orEmpty()
+
             StoreDetailScreen(
                 summary = detailSummary,
+                aisles = aisles,
+                habitualItems = habitualItems,
                 snackbarHostState = snackbarHostState,
                 onBack = { selectedStoreId = null },
                 onUpdateStore = { name, category, colorKey, note ->
@@ -205,6 +216,27 @@ private fun AuthenticatedApp(
                 },
                 onUncheckAll = { checkedItems ->
                     viewModel.uncheckAllItems(checkedItems)
+                },
+                onAddAisle = { name, colorKey ->
+                    viewModel.addAisle(name, colorKey, aisles.size)
+                },
+                onUpdateAisle = { aisle, newName, newColorKey ->
+                    viewModel.updateAisle(aisle, newName, newColorKey)
+                },
+                onMoveAisle = { fromIndex, toIndex ->
+                    viewModel.moveAisle(aisles, fromIndex, toIndex)
+                },
+                onDeleteAisle = { aisleId ->
+                    viewModel.deleteAisle(aisleId)
+                },
+                onAddHabitual = { name, quantity, aisle ->
+                    viewModel.addHabitualItem(name, quantity, aisle)
+                },
+                onUpdateHabitual = { id, name, quantity, aisle ->
+                    viewModel.updateHabitualItem(id, name, quantity, aisle)
+                },
+                onDeleteHabitual = { id ->
+                    viewModel.deleteHabitualItem(id)
                 },
             )
         }
