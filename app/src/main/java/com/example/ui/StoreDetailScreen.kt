@@ -1,24 +1,27 @@
 package com.example.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -30,14 +33,14 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CleaningServices
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ExpandLess
@@ -45,23 +48,17 @@ import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.ShoppingCartCheckout
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -84,16 +81,35 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.data.AISLE_SUGGESTIONS
 import com.example.data.ShoppingItem
 import com.example.data.StoreCategory
 import com.example.data.StoreColor
+import com.example.ui.theme.AccentAmber
+import com.example.ui.theme.AccentBerry
+import com.example.ui.theme.AccentCobalt
+import com.example.ui.theme.AccentTeal
+import com.example.ui.theme.AccentTerracotta
+import com.example.ui.theme.EmeraldLight
+import com.example.ui.theme.MarketEmerald
+import com.example.ui.theme.Saffron
+
+private enum class ItemsFilter {
+    ALL,
+    PENDING,
+}
+
+private data class DepartmentGroup(
+    val name: String,
+    val accentColor: Color,
+    val items: List<ShoppingItem>,
+)
 
 @Composable
 fun StoreDetailScreen(
@@ -115,8 +131,8 @@ fun StoreDetailScreen(
     val accentColor = store.resolvedColor.color
     val haptics = LocalHapticFeedback.current
 
-    var quickName by remember { mutableStateOf("") }
-    var showAddDetailsDialog by remember { mutableStateOf(false) }
+    var selectedFilter by remember { mutableStateOf(ItemsFilter.ALL) }
+    var showAddDialog by remember { mutableStateOf(false) }
     var editingItem by remember { mutableStateOf<ShoppingItem?>(null) }
     var showEditStoreDialog by remember { mutableStateOf(false) }
     var showDeleteStoreConfirm by remember { mutableStateOf(false) }
@@ -126,13 +142,9 @@ fun StoreDetailScreen(
     val pendingItems = remember(summary.items) { summary.items.filter { !it.checked } }
     val checkedItems = remember(summary.items) { summary.items.filter { it.checked } }
 
-    fun submitQuickAdd() {
-        val trimmed = quickName.trim()
-        if (trimmed.isNotEmpty()) {
-            onAddItem(trimmed, "", "", "")
-            quickName = ""
-            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-        }
+    val fallbackDeptColor = MaterialTheme.colorScheme.outline
+    val departmentGroups = remember(pendingItems, fallbackDeptColor) {
+        groupItemsByDepartment(pendingItems, fallbackDeptColor)
     }
 
     Scaffold(
@@ -146,7 +158,7 @@ fun StoreDetailScreen(
         },
         floatingActionButton = {
             ExtendedFloatingActionButton(
-                onClick = { showAddDetailsDialog = true },
+                onClick = { showAddDialog = true },
                 icon = {
                     Icon(
                         imageVector = Icons.Rounded.Add,
@@ -168,8 +180,7 @@ fun StoreDetailScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .statusBarsPadding()
-                .navigationBarsPadding()
-                .imePadding(),
+                .navigationBarsPadding(),
             contentAlignment = Alignment.TopCenter,
         ) {
             Column(
@@ -227,8 +238,7 @@ fun StoreDetailScreen(
                                     text = when {
                                         summary.totalCount == 0 -> store.resolvedCategory.labelEs
                                         pendingItems.isEmpty() -> "¡Compra completada!"
-                                        pendingItems.size == 1 -> "1 producto por comprar"
-                                        else -> "${pendingItems.size} productos por comprar"
+                                        else -> "${checkedItems.size} de ${summary.totalCount} en el carrito"
                                     },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -312,67 +322,9 @@ fun StoreDetailScreen(
                                 strokeCap = StrokeCap.Butt,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(4.dp),
+                                    .height(3.dp),
                             )
                         }
-                    }
-                }
-
-                // Quick-Add Bar
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    OutlinedTextField(
-                        value = quickName,
-                        onValueChange = { if (it.length <= 80) quickName = it },
-                        placeholder = { Text(stringResource(R.string.items_quick_add_hint)) },
-                        singleLine = true,
-                        shape = RoundedCornerShape(16.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                        ),
-                        keyboardOptions = KeyboardOptions(
-                            capitalization = KeyboardCapitalization.Sentences,
-                            imeAction = ImeAction.Done,
-                        ),
-                        keyboardActions = KeyboardActions(onDone = { submitQuickAdd() }),
-                        trailingIcon = {
-                            IconButton(
-                                onClick = { showAddDetailsDialog = true },
-                                modifier = Modifier.testTag("add_item_details_button"),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Tune,
-                                    contentDescription = stringResource(R.string.items_add_details),
-                                )
-                            }
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("quick_add_input"),
-                    )
-
-                    FilledIconButton(
-                        onClick = { submitQuickAdd() },
-                        enabled = quickName.trim().isNotEmpty(),
-                        colors = IconButtonDefaults.filledIconButtonColors(
-                            containerColor = accentColor,
-                            contentColor = Color.White,
-                        ),
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier
-                            .size(52.dp)
-                            .testTag("quick_add_button"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Add,
-                            contentDescription = stringResource(R.string.cd_add_item),
-                        )
                     }
                 }
 
@@ -419,46 +371,83 @@ fun StoreDetailScreen(
                 } else {
                     LazyColumn(
                         contentPadding = PaddingValues(
-                            start = 16.dp,
-                            end = 16.dp,
-                            top = 4.dp,
+                            start = 14.dp,
+                            end = 14.dp,
+                            top = 12.dp,
                             bottom = 104.dp,
                         ),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier.fillMaxSize(),
                     ) {
-                        if (pendingItems.isNotEmpty()) {
-                            item(key = "header_pending") {
-                                Text(
-                                    text = "${stringResource(R.string.items_pending_section)} (${pendingItems.size})",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = accentColor,
-                                    modifier = Modifier.padding(vertical = 4.dp),
-                                )
-                            }
-                            items(
-                                items = pendingItems,
-                                key = { it.id },
-                            ) { item ->
-                                ShoppingItemRow(
-                                    item = item,
-                                    accentColor = accentColor,
-                                    onToggle = {
-                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        onToggleItemChecked(item)
-                                    },
-                                    onEdit = { editingItem = item },
-                                    onDelete = { onDeleteItem(item.id) },
-                                )
+                        item(key = "filter_bar") {
+                            FilterPillRow(
+                                selectedFilter = selectedFilter,
+                                pendingCount = pendingItems.size,
+                                onSelectFilter = { selectedFilter = it },
+                            )
+                        }
+
+                        if (departmentGroups.isEmpty() && selectedFilter == ItemsFilter.PENDING) {
+                            item(key = "all_bought_notice") {
+                                Surface(
+                                    shape = RoundedCornerShape(18.dp),
+                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 6.dp),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(16.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.CheckCircle,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                        )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = "¡Todo comprado!",
+                                                style = MaterialTheme.typography.titleMedium,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                            )
+                                            Text(
+                                                text = "No queda nada pendiente en esta lista.",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                        TextButton(onClick = { selectedFilter = ItemsFilter.ALL }) {
+                                            Text("Ver todo")
+                                        }
+                                    }
+                                }
                             }
                         }
 
-                        if (checkedItems.isNotEmpty()) {
+                        items(
+                            items = departmentGroups,
+                            key = { "dept_${it.name}" },
+                        ) { group ->
+                            DepartmentGroupRow(
+                                group = group,
+                                accentColor = accentColor,
+                                onToggle = { item ->
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onToggleItemChecked(item)
+                                },
+                                onEdit = { editingItem = it },
+                                onDelete = { onDeleteItem(it.id) },
+                            )
+                        }
+
+                        if (selectedFilter == ItemsFilter.ALL && checkedItems.isNotEmpty()) {
                             item(key = "header_checked") {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(top = 12.dp, bottom = 4.dp),
+                                        .padding(top = 6.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
@@ -466,7 +455,7 @@ fun StoreDetailScreen(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(10.dp))
                                             .clickable { showCheckedSection = !showCheckedSection }
-                                            .padding(horizontal = 6.dp, vertical = 6.dp),
+                                            .padding(horizontal = 4.dp, vertical = 6.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                                     ) {
@@ -508,20 +497,33 @@ fun StoreDetailScreen(
                             }
 
                             if (showCheckedSection) {
-                                items(
-                                    items = checkedItems,
-                                    key = { it.id },
-                                ) { item ->
-                                    ShoppingItemRow(
-                                        item = item,
-                                        accentColor = accentColor,
-                                        onToggle = {
-                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            onToggleItemChecked(item)
-                                        },
-                                        onEdit = { editingItem = item },
-                                        onDelete = { onDeleteItem(item.id) },
-                                    )
+                                item(key = "checked_group_card") {
+                                    Surface(
+                                        shape = RoundedCornerShape(16.dp),
+                                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        Column {
+                                            checkedItems.forEachIndexed { index, item ->
+                                                CompactItemRow(
+                                                    item = item,
+                                                    accentColor = accentColor,
+                                                    onToggle = {
+                                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                        onToggleItemChecked(item)
+                                                    },
+                                                    onEdit = { editingItem = item },
+                                                    onDelete = { onDeleteItem(item.id) },
+                                                )
+                                                if (index < checkedItems.lastIndex) {
+                                                    HorizontalDivider(
+                                                        thickness = 0.75.dp,
+                                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -531,17 +533,12 @@ fun StoreDetailScreen(
         }
     }
 
-    if (showAddDetailsDialog) {
+    if (showAddDialog) {
         ItemEditorDialog(
-            initialItem = if (quickName.isNotBlank()) {
-                ShoppingItem(name = quickName.trim())
-            } else {
-                null
-            },
-            onDismiss = { showAddDetailsDialog = false },
+            initialItem = null,
+            onDismiss = { showAddDialog = false },
             onSave = { name, quantity, aisle, note ->
-                showAddDetailsDialog = false
-                quickName = ""
+                showAddDialog = false
                 onAddItem(name, quantity, aisle, note)
             },
         )
@@ -602,148 +599,305 @@ fun StoreDetailScreen(
 }
 
 @Composable
-private fun ShoppingItemRow(
+private fun FilterPillRow(
+    selectedFilter: ItemsFilter,
+    pendingCount: Int,
+    onSelectFilter: (ItemsFilter) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 2.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Surface(
+            shape = RoundedCornerShape(50),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+        ) {
+            Row(
+                modifier = Modifier.padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                FilterSegmentButton(
+                    label = stringResource(R.string.items_filter_all),
+                    selected = selectedFilter == ItemsFilter.ALL,
+                    onClick = { onSelectFilter(ItemsFilter.ALL) },
+                    modifier = Modifier.testTag("filter_all_button"),
+                )
+                FilterSegmentButton(
+                    label = if (pendingCount > 0) {
+                        "${stringResource(R.string.items_filter_pending)} ($pendingCount)"
+                    } else {
+                        stringResource(R.string.items_filter_pending)
+                    },
+                    selected = selectedFilter == ItemsFilter.PENDING,
+                    onClick = { onSelectFilter(ItemsFilter.PENDING) },
+                    modifier = Modifier.testTag("filter_pending_button"),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FilterSegmentButton(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val bg by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+        label = "filterPillBg",
+    )
+    val fg by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+        label = "filterPillFg",
+    )
+
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(50))
+            .background(bg)
+            .clickable(onClick = onClick)
+            .defaultMinSize(minHeight = 36.dp)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            color = fg,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun DepartmentGroupRow(
+    group: DepartmentGroup,
+    accentColor: Color,
+    onToggle: (ShoppingItem) -> Unit,
+    onEdit: (ShoppingItem) -> Unit,
+    onDelete: (ShoppingItem) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Min),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // Left department label
+        Box(
+            modifier = Modifier
+                .width(86.dp)
+                .fillMaxHeight()
+                .padding(end = 8.dp, top = 8.dp, bottom = 8.dp),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            Text(
+                text = group.name.uppercase(),
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 11.sp,
+                    lineHeight = 14.sp,
+                    letterSpacing = 0.4.sp,
+                ),
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+
+        // Thin vertical department color indicator
+        Box(
+            modifier = Modifier
+                .padding(vertical = 3.dp)
+                .width(3.dp)
+                .fillMaxHeight()
+                .clip(RoundedCornerShape(50))
+                .background(group.accentColor),
+        )
+
+        Spacer(modifier = Modifier.width(10.dp))
+
+        // Grouped compact item rows inside a single card
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLowest,
+            tonalElevation = 1.dp,
+            modifier = Modifier.weight(1f),
+        ) {
+            Column {
+                group.items.forEachIndexed { index, item ->
+                    CompactItemRow(
+                        item = item,
+                        accentColor = accentColor,
+                        onToggle = { onToggle(item) },
+                        onEdit = { onEdit(item) },
+                        onDelete = { onDelete(item) },
+                    )
+                    if (index < group.items.lastIndex) {
+                        HorizontalDivider(
+                            thickness = 0.75.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun CompactItemRow(
     item: ShoppingItem,
     accentColor: Color,
     onToggle: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    val containerColor by animateColorAsState(
-        targetValue = if (item.checked) {
-            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerLowest
-        },
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-        label = "itemContainerColor",
-    )
-
-    Card(
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = containerColor),
-        elevation = CardDefaults.cardElevation(defaultElevation = if (item.checked) 0.dp else 1.dp),
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .clickable(onClick = onToggle)
+            .defaultMinSize(minHeight = 48.dp)
+            .combinedClickable(
+                onClick = onToggle,
+                onLongClick = onEdit,
+            )
+            .padding(start = 10.dp, end = 2.dp, top = 4.dp, bottom = 4.dp)
             .testTag("shopping_item_${item.id}"),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .minimumInteractiveComponentSize()
+                .size(22.dp)
+                .clip(RoundedCornerShape(7.dp))
+                .background(if (item.checked) accentColor else Color.Transparent)
+                .border(
+                    width = 1.75.dp,
+                    color = if (item.checked) accentColor else MaterialTheme.colorScheme.outline,
+                    shape = RoundedCornerShape(7.dp),
+                )
+                .clickable(onClick = onToggle)
+                .testTag("toggle_item_${item.id}"),
+            contentAlignment = Alignment.Center,
         ) {
-            Box(
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .size(28.dp)
-                    .clip(CircleShape)
-                    .background(if (item.checked) accentColor else Color.Transparent)
-                    .border(
-                        width = 2.dp,
-                        color = if (item.checked) accentColor else accentColor.copy(alpha = 0.65f),
-                        shape = CircleShape,
-                    )
-                    .clickable(onClick = onToggle)
-                    .testTag("toggle_item_${item.id}"),
-                contentAlignment = Alignment.Center,
-            ) {
-                androidx.compose.animation.AnimatedVisibility(visible = item.checked) {
-                    Icon(
-                        imageVector = Icons.Rounded.Check,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
+            androidx.compose.animation.AnimatedVisibility(visible = item.checked) {
+                Icon(
+                    imageVector = Icons.Rounded.Check,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(14.dp),
+                )
             }
+        }
 
-            Spacer(modifier = Modifier.width(10.dp))
+        Spacer(modifier = Modifier.width(8.dp))
 
-            Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+        Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                text = item.name,
+                style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp),
+                fontWeight = if (item.checked) FontWeight.Normal else FontWeight.Medium,
+                color = if (item.checked) {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                } else {
+                    MaterialTheme.colorScheme.onSurface
+                },
+                textDecoration = if (item.checked) TextDecoration.LineThrough else TextDecoration.None,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+
+            if (item.quantity.isNotBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = if (item.checked) {
+                        MaterialTheme.colorScheme.surface
+                    } else {
+                        accentColor.copy(alpha = 0.14f)
+                    },
                 ) {
                     Text(
-                        text = item.name,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = if (item.checked) FontWeight.Normal else FontWeight.SemiBold,
+                        text = item.quantity,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
                         color = if (item.checked) {
                             MaterialTheme.colorScheme.onSurfaceVariant
                         } else {
-                            MaterialTheme.colorScheme.onSurface
+                            accentColor
                         },
-                        textDecoration = if (item.checked) TextDecoration.LineThrough else TextDecoration.None,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-
-                    if (item.quantity.isNotBlank()) {
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = if (item.checked) {
-                                MaterialTheme.colorScheme.surface
-                            } else {
-                                accentColor.copy(alpha = 0.14f)
-                            },
-                        ) {
-                            Text(
-                                text = item.quantity,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (item.checked) {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                } else {
-                                    accentColor
-                                },
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                            )
-                        }
-                    }
-                }
-
-                if (item.aisle.isNotBlank() || item.note.isNotBlank()) {
-                    Spacer(modifier = Modifier.height(3.dp))
-                    Text(
-                        text = listOfNotNull(
-                            item.aisle.takeIf { it.isNotBlank() },
-                            item.note.takeIf { it.isNotBlank() },
-                        ).joinToString(" · "),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-
-            IconButton(
-                onClick = onEdit,
-                modifier = Modifier.testTag("edit_item_${item.id}"),
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Edit,
-                    contentDescription = "Editar producto",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(19.dp),
-                )
-            }
-
-            if (item.checked) {
-                IconButton(
-                    onClick = onDelete,
-                    modifier = Modifier.testTag("delete_item_${item.id}"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.DeleteOutline,
-                        contentDescription = "Eliminar producto",
-                        tint = MaterialTheme.colorScheme.error.copy(alpha = 0.85f),
-                        modifier = Modifier.size(19.dp),
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
                     )
                 }
             }
         }
+
+        IconButton(
+            onClick = onDelete,
+            modifier = Modifier.testTag("delete_item_${item.id}"),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Close,
+                contentDescription = "Eliminar producto",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+}
+
+private fun groupItemsByDepartment(
+    items: List<ShoppingItem>,
+    fallbackColor: Color,
+): List<DepartmentGroup> {
+    if (items.isEmpty()) return emptyList()
+
+    val grouped = items.groupBy { item ->
+        item.aisle.trim().ifEmpty { "Otros" }
+    }
+
+    val orderIndex = AISLE_SUGGESTIONS.withIndex().associate { it.value.lowercase() to it.index }
+
+    val sortedKeys = grouped.keys.sortedWith(
+        compareBy<String>(
+            { orderIndex[it.lowercase()] ?: Int.MAX_VALUE - 1 },
+            { it.lowercase() },
+        )
+    )
+
+    return sortedKeys.map { dept ->
+        DepartmentGroup(
+            name = dept,
+            accentColor = departmentColor(dept, fallbackColor),
+            items = grouped.getValue(dept),
+        )
+    }
+}
+
+private fun departmentColor(department: String, fallbackColor: Color): Color {
+    return when (department.lowercase()) {
+        "fruta y verdura" -> MarketEmerald
+        "lácteos" -> AccentCobalt
+        "panadería" -> Saffron
+        "carnes y pescado" -> AccentTerracotta
+        "despensa" -> AccentAmber
+        "bebidas" -> AccentTeal
+        "congelados" -> EmeraldLight
+        "limpieza" -> AccentBerry
+        "higiene" -> AccentTeal
+        else -> fallbackColor
     }
 }
