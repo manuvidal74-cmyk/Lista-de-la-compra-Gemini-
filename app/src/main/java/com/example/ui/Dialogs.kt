@@ -62,6 +62,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.AISLE_SUGGESTIONS
+import com.example.data.AisleClassifier
 import com.example.data.ShoppingItem
 import com.example.data.Store
 import com.example.data.StoreCategory
@@ -259,7 +260,19 @@ fun ItemEditorDialog(
     val isEditingExisting = initialItem != null && initialItem.id.isNotBlank()
     var name by remember(initialItem) { mutableStateOf(initialItem?.name.orEmpty()) }
     var quantity by remember(initialItem) { mutableStateOf(initialItem?.quantity.orEmpty()) }
-    var aisle by remember(initialItem) { mutableStateOf(initialItem?.aisle.orEmpty()) }
+    var aisle by remember(initialItem) {
+        mutableStateOf(
+            initialItem?.aisle?.ifBlank { null }
+                ?: if (!isEditingExisting && initialItem?.name?.isNotBlank() == true) {
+                    AisleClassifier.detectAisle(initialItem.name)
+                } else {
+                    ""
+                }
+        )
+    }
+    var hasManualAisle by remember(initialItem) {
+        mutableStateOf(isEditingExisting || !initialItem?.aisle.isNullOrBlank())
+    }
     val preservedNote = initialItem?.note.orEmpty()
     var showError by remember { mutableStateOf(false) }
     var aisleMenuExpanded by remember { mutableStateOf(false) }
@@ -298,6 +311,9 @@ fun ItemEditorDialog(
                             if (it.length <= 80) {
                                 name = it
                                 showError = false
+                                if (!hasManualAisle) {
+                                    aisle = AisleClassifier.detectAisle(it)
+                                }
                             }
                         },
                         label = { Text("Producto", maxLines = 1) },
@@ -351,8 +367,16 @@ fun ItemEditorDialog(
                         onValueChange = {},
                         readOnly = true,
                         singleLine = true,
-                        label = { Text("Sección o pasillo (opcional)") },
-                        placeholder = { Text("Elegir sección") },
+                        label = {
+                            Text(
+                                if (!hasManualAisle && aisle.isNotEmpty()) {
+                                    "Sección o pasillo (auto)"
+                                } else {
+                                    "Sección o pasillo"
+                                }
+                            )
+                        },
+                        placeholder = { Text("Se detecta al escribir") },
                         trailingIcon = {
                             ExposedDropdownMenuDefaults.TrailingIcon(expanded = aisleMenuExpanded)
                         },
@@ -371,6 +395,7 @@ fun ItemEditorDialog(
                                 text = { Text("Sin sección") },
                                 onClick = {
                                     aisle = ""
+                                    hasManualAisle = true
                                     aisleMenuExpanded = false
                                 },
                             )
@@ -391,6 +416,7 @@ fun ItemEditorDialog(
                                 },
                                 onClick = {
                                     aisle = suggestion
+                                    hasManualAisle = true
                                     aisleMenuExpanded = false
                                 },
                             )
